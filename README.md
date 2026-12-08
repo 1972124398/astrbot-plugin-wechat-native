@@ -108,6 +108,7 @@ Native Token 需要目标账号的 **read + send + media** 权限。本文 Compo
 | --- | --- | --- |
 | `enable_private_reply` | `true` | 是否回复私聊 |
 | `enable_media` | `true` | 启用图片、PDF 与语音接收；群聊支持引用媒体 + @提问，或先发送再 @并使用读取指令 |
+| `enable_voice_tool` | `true` | 允许支持工具调用的聊天模型按语境发微信语音，使用当前会话启用的 TTS |
 | `image_quality_original` | `false` | 以原图画质发送图片；关闭时按标准画质发送，微信端会压缩。开启后 JPEG 原样发送，PNG、GIF、WebP 转为全分辨率 JPEG |
 | `send_gif_as_sticker` | `true` | GIF 以微信表情发送；开启时走 Native 的贴纸制备通道，失败则回退普通图片 |
 | `gif_sticker_compression` | `auto` | 超出表情通道限制的 GIF 如何压缩：`auto` 按源图参数直接选档，缩小画面、抽帧与减色；`conservative` 只缩小和减色、不抽帧；`none` 不压缩 |
@@ -183,6 +184,8 @@ AstrBot 的模型开关、全局白名单和插件权限仍需正确配置。
    在机器人使用的配置中开启语音转文字、文字转语音，并选择刚添加的提供商。
 3. TTS 建议设置 `provider_tts_settings.use_file_service: false`，让插件直接读取 AstrBot 生成的本地音频文件。
    先在私聊中发送一条微信语音测试识别，再测试语音回复。
+
+开启「允许 AI 自主选择微信语音回复」后，支持工具调用的模型可以用 `wechat_send_voice` 在当前聊天里发原生语音。模型可以主动用语气表达或讲一段故事，也可以回应「用语音说」。该入口使用当前会话的 TTS 提供商及音色，沿用私聊和群聊的回复设置。若希望由模型决定何时发语音，可将 AstrBot 的自动 TTS 触发概率设为 `0`，同时保持文字转语音启用。
 
 上表端口使用各项目的默认配置。`<服务地址>` 必须能从 AstrBot 访问；Docker 部署时，
 `127.0.0.1` 指向 AstrBot 容器自身。采用本文的 host 网络部署时，可用它访问同一主机上的服务。

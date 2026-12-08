@@ -35,6 +35,7 @@ from .sticker_tools import run_sticker
 from .summary import SUMMARY_SYSTEM_PROMPT, summary_prompt
 from .tool_support import ToolError, is_native_event
 from .tool_support import context as tool_context
+from .voice_tools import VOICE_TOOL, run_voice, voice_provider
 from .wechat_actions import run_action
 
 STICKER_CAPTION_PROMPT = (
@@ -120,6 +121,21 @@ class WeChatNativePlugin(Star):
             selection_id(str): 当前事件 wechat_find_stickers 返回的 selection_id。
         """
         return await run_sticker(event, "send", selection_id=selection_id)
+
+    @filter.llm_tool(name=VOICE_TOOL)
+    async def wechat_send_voice(self, event: AstrMessageEvent, text: str) -> str:
+        """用当前会话的音色，给当前微信聊天发一条原生语音作为本轮回复。
+
+        可以根据语境主动选择。比如讲小故事、用语气表达情绪、接住对方的语音，
+        或在对方明确想听你说时使用。平常问答可继续用文字。
+        内容写成你会直接说出口的话。每轮限一次，只发到当前聊天。
+        成功后简短结束，插件会略过多余的文字回复。结果待核实时勿重复调用。
+        合成失败且语音未提交时，可以用文字回答。只在 success 时说语音已被接受。
+
+        Args:
+            text(str): 要直接说出口的话，最多 300 字。
+        """
+        return await run_voice(event, text, self.context)
 
     @filter.llm_tool(name="wechat_mention_member")
     async def wechat_mention_member(self, event: AstrMessageEvent, username: str, text: str) -> str:
@@ -404,6 +420,19 @@ class WeChatNativePlugin(Star):
         req.func_tool = ToolSet(tools) if tools else None
 
     @filter.on_llm_request()
+    async def scope_voice_tool(self, event: AstrMessageEvent, req: ProviderRequest):
+        if not req.func_tool or not req.func_tool.get_tool(VOICE_TOOL):
+            return
+        if is_native_event(event):
+            try:
+                await voice_provider(event, self.context)
+                return
+            except (ToolError, ValueError):
+                pass
+        tools = [tool for tool in req.func_tool.tools if tool.name != VOICE_TOOL]
+        req.func_tool = ToolSet(tools) if tools else None
+
+    @filter.on_llm_request()
     async def attach_pdf_text(self, event: AstrMessageEvent, req: ProviderRequest):
         """把 PDF 提取出的文字作为参考资料交给模型；用户的提问仍保留在 prompt 中。"""
         if not isinstance(event, WeChatNativeEvent):
@@ -422,10 +451,10 @@ class WeChatNativePlugin(Star):
 
     @filter.on_decorating_result()
     async def suppress_post_sticker_reply(self, event: AstrMessageEvent):
-        """Skip TTS and follow-up text/voice replies once a sticker was sent or is unconfirmed."""
-        if not isinstance(event, WeChatNativeEvent):
+        """Skip duplicate replies after a sticker or voice tool handles the turn."""
+        if not is_native_event(event):
             return
-        if event.should_suppress_sticker_followup():
+        if event.should_suppress_sticker_followup() or event.should_suppress_voice_followup():
             result = event.get_result()
             if result is not None and result.chain is not None:
                 result.chain.clear()

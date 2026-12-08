@@ -36,6 +36,7 @@ DEFAULT_CONFIG = {
     "token_file": "/run/secrets/wechat-api-token",
     "enable_private_reply": True,
     "enable_media": True,
+    "enable_voice_tool": True,
     "image_quality_original": False,
     "send_gif_as_sticker": True,
     "gif_sticker_compression": "auto",
@@ -57,6 +58,11 @@ DEFAULT_CONFIG = {
 }
 
 CONFIG_METADATA = {
+    "enable_voice_tool": {
+        "type": "bool",
+        "description": "允许 AI 自主选择微信语音回复",
+        "hint": "使用当前会话的 AstrBot 文字转语音提供商，每轮最多主动发送一次。",
+    },
     "enable_friend_requests": {
         "type": "bool",
         "description": "启用微信好友管理与好友申请通知",
@@ -242,6 +248,7 @@ class NativeConfig:
     token_file: str = field(repr=False)
     enable_private_reply: bool = True
     enable_media: bool = True
+    enable_voice_tool: bool = True
     image_quality_original: bool = False
     send_gif_as_sticker: bool = True
     gif_sticker_compression: str = "auto"
@@ -293,6 +300,7 @@ class NativeConfig:
         for key in (
             "enable_private_reply",
             "enable_media",
+            "enable_voice_tool",
             "image_quality_original",
             "send_gif_as_sticker",
             "enable_stickers",
@@ -327,6 +335,7 @@ class NativeConfig:
             token_file=data.get("token_file", ""),
             enable_private_reply=data.get("enable_private_reply", True),
             enable_media=data.get("enable_media", True),
+            enable_voice_tool=data.get("enable_voice_tool", True),
             image_quality_original=data.get("image_quality_original", False),
             send_gif_as_sticker=data.get("send_gif_as_sticker", True),
             gif_sticker_compression=compression,

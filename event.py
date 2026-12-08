@@ -267,6 +267,9 @@ def serialize_chain(
     return parts, mentions, reply_id
 
 
+VOICE_TOOL_RESULT = "wechat_native_voice_tool_result"
+
+
 class WeChatNativeEvent(AstrMessageEvent):
     def __init__(self, message, adapter):
         super().__init__(message.message_str, message, adapter.meta(), message.session_id)
@@ -293,6 +296,10 @@ class WeChatNativeEvent(AstrMessageEvent):
             "needs_review",
         }
 
+    def should_suppress_voice_followup(self) -> bool:
+        result = self.get_extra(VOICE_TOOL_RESULT)
+        return bool(result and result["status"] in {"success", "needs_review"})
+
     async def send(self, message: MessageChain) -> None:
         if self.adapter.stopped:
             raise RuntimeError("WeChat Native 已停止")
@@ -312,7 +319,7 @@ class WeChatNativeEvent(AstrMessageEvent):
         if status == "recalled":
             self.stop_event()
             return
-        if self.should_suppress_sticker_followup():
+        if self.should_suppress_sticker_followup() or self.should_suppress_voice_followup():
             self.stop_event()
             return
         if status in {"needs_review", "failed", "partial"}:

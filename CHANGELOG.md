@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.26 — 2026-12-08
+
+- Add `wechat_send_voice` so the model can choose to send a native voice reply in the current chat using its AstrBot TTS provider and voice.
+- Limit the tool to one voice reply per turn and suppress a redundant follow-up after Native accepts the send or reports an uncertain outcome. The robot setting `enable_voice_tool` is on by default.
+
 ## 0.3.25 — 2026-11-22
 
 - Choose the GIF sticker gear from the source's own shape instead of trial-encoding every ladder step: a measured bytes-per-pixel budget per palette size predicts the output and the first gear that fits is encoded once, with a single cheapest fallback. Auto now uses five gears, conservative seven.

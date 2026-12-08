@@ -17,6 +17,7 @@ TOOLS = {
     "wechat_mention_member": {"username", "text"},
     "wechat_find_stickers": {"query", "limit"},
     "wechat_send_sticker": {"selection_id"},
+    "wechat_send_voice": {"text"},
     "wechat_search_contact": {"query"},
     "wechat_list_contacts": {"search", "relation", "cursor"},
     "wechat_send_friend_request": {"recipient_ref", "message"},
