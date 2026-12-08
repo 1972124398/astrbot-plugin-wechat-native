@@ -35,7 +35,7 @@ from .sticker_tools import run_sticker
 from .summary import SUMMARY_SYSTEM_PROMPT, summary_prompt
 from .tool_support import ToolError, is_native_event
 from .tool_support import context as tool_context
-from .voice_tools import VOICE_TOOL, run_voice, voice_provider
+from .voice_tools import VOICE_TOOL, prepare_auto_voice, run_voice, voice_provider
 from .wechat_actions import run_action
 
 STICKER_CAPTION_PROMPT = (
@@ -128,12 +128,13 @@ class WeChatNativePlugin(Star):
 
         可以根据语境主动选择。比如讲小故事、用语气表达情绪、接住对方的语音，
         或在对方明确想听你说时使用。平常问答可继续用文字。
-        内容写成你会直接说出口的话。每轮限一次，只发到当前聊天。
+        把完整的一段话一次提交，让前后自然连起来。简短回应直接用文字。
+        每轮限一次，只发到当前聊天。
         成功后简短结束，插件会略过多余的文字回复。结果待核实时勿重复调用。
         合成失败且语音未提交时，可以用文字回答。只在 success 时说语音已被接受。
 
         Args:
-            text(str): 要直接说出口的话，最多 300 字。
+            text(str): 要直接说出口的完整一段，至少 18 个可读文字或数字，最多 600 字。
         """
         return await run_voice(event, text, self.context)
 
@@ -459,6 +460,11 @@ class WeChatNativePlugin(Star):
             if result is not None and result.chain is not None:
                 result.chain.clear()
             event.stop_event()
+
+    @filter.on_decorating_result(priority=-1000)
+    async def prepare_voice_reply(self, event: AstrMessageEvent):
+        if is_native_event(event):
+            await prepare_auto_voice(event, self.context)
 
     @filter.command("读取附件")
     @filter.event_message_type(filter.EventMessageType.GROUP_MESSAGE)

@@ -12,6 +12,7 @@ from astrbot.api.message_components import At, AtAll, Image, Plain, Record, Repl
 from astrbot.api.platform import AstrBotMessage, Group, MessageMember, MessageType
 
 from .config import DEFAULT_IMAGE_PROMPT, DEFAULT_PDF_PROMPT
+from .reply_mode import REPLY_MODE_KEY
 
 PDF_CONTEXT_MARKER = "[PDF 文件内容｜文件名："
 
@@ -301,6 +302,7 @@ class WeChatNativeEvent(AstrMessageEvent):
         return bool(result and result["status"] in {"success", "needs_review"})
 
     async def send(self, message: MessageChain) -> None:
+        selection = self.get_extra(REPLY_MODE_KEY)
         if self.adapter.stopped:
             raise RuntimeError("WeChat Native 已停止")
         raw = (
@@ -312,18 +314,31 @@ class WeChatNativeEvent(AstrMessageEvent):
             and isinstance(raw.get("threadId"), str)
             and self.adapter.loop_guard.blocked(raw["threadId"])
         ):
+            if selection:
+                self.adapter.reply_modes.finish(self.unified_msg_origin, selection, delivered=False)
             self.stop_event()
             if status == "queued":
                 self.adapter.state.mark_message(self.message_obj.message_id, "no_reply")
             return
-        if status == "recalled":
-            self.stop_event()
-            return
-        if self.should_suppress_sticker_followup() or self.should_suppress_voice_followup():
+        if (
+            status == "recalled"
+            or self.should_suppress_sticker_followup()
+            or self.should_suppress_voice_followup()
+        ):
+            if selection:
+                self.adapter.reply_modes.finish(self.unified_msg_origin, selection, delivered=False)
             self.stop_event()
             return
         if status in {"needs_review", "failed", "partial"}:
+            if selection:
+                self.adapter.reply_modes.finish(self.unified_msg_origin, selection, delivered=False)
             raise RuntimeError("此消息的回复需人工检查，禁止自动重发")
+        # Each voice or text segment can reach event.send separately. Text in a
+        # dual-output reply must not replace the voice preference.
+        if selection:
+            component = Record if selection[0] == "voice" else Plain
+            if not any(isinstance(part, component) for part in message.chain):
+                selection = None
         try:
             sent = await self.adapter.send_chain(
                 raw["threadId"]
@@ -337,6 +352,8 @@ class WeChatNativeEvent(AstrMessageEvent):
                 event=self,
             )
         except (Exception, asyncio.CancelledError) as error:
+            if selection:
+                self.adapter.reply_modes.finish(self.unified_msg_origin, selection, delivered=False)
             # Includes validation/readback failures before an outbox entry exists.
             if not self.adapter._state_closed:
                 current = self.adapter.state.message_status(self.message_obj.message_id)
@@ -346,6 +363,8 @@ class WeChatNativeEvent(AstrMessageEvent):
                         "failed" if isinstance(error, ValueError) else "needs_review",
                     )
             raise
+        if selection:
+            self.adapter.reply_modes.finish(self.unified_msg_origin, selection, delivered=sent)
         if sent:
             if raw is None and status == "queued":
                 self.adapter.state.mark_message(self.message_obj.message_id, "replied")

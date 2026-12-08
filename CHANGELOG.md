@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.27 — 2026-12-08
+
+- Keep the same reply format within each active WeChat conversation for two minutes after a reply. Explicit requests can switch formats. Short replies and synthesis failures fall back to text.
+- Synthesize a complete spoken reply in one request and add short pauses to the start and end of supported TTS WAV files. Preserve AstrBot text formatting and segmentation for text replies.
+
 ## 0.3.26 — 2026-12-08
 
 - Add `wechat_send_voice` so the model can choose to send a native voice reply in the current chat using its AstrBot TTS provider and voice.

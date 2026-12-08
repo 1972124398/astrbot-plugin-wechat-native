@@ -63,6 +63,7 @@ from .native_client import (
     load_outgoing_image,
     load_outgoing_voice,
 )
+from .reply_mode import ReplyModes
 from .state import StateIdentityError, StateStore, cursor_number, state_path
 from .sticker_service import StickerService, quoted_sticker_candidate
 from .summary import GroupSummaryCache, is_summary_command
@@ -174,6 +175,7 @@ class WeChatNativeAdapter(Platform):
         self._events = weakref.WeakValueDictionary()
         self._send_lock = asyncio.Lock()
         self.loop_guard = LoopGuard(self.state, cfg.account_id)
+        self.reply_modes = ReplyModes()
         self.history = HistoryTools(self)
         self.actions = WeChatActions(self)
         self.friend_requests = FriendRequests(self)

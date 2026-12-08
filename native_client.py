@@ -476,6 +476,35 @@ def _normalize_streaming_wav(data: bytes) -> bytes:
     return bytes(out)
 
 
+def _pad_tts_wav(data: bytes) -> bytes:
+    """Keep speech away from the SILK packet boundaries at each end."""
+    try:
+        with wave.open(io.BytesIO(_normalize_streaming_wav(data)), "rb") as source:
+            fmt = source.getparams()
+            pcm = source.readframes(fmt.nframes)
+    except (wave.Error, EOFError):
+        return data  # The daemon supports WAV encodings that Python's wave reader cannot open.
+    frame_bytes = fmt.nchannels * fmt.sampwidth
+    if not pcm or len(pcm) != fmt.nframes * frame_bytes:
+        return data
+
+    # Keep clips that fit a voice note within the same number of 60-second notes.
+    note_frames = 60 * fmt.framerate
+    note_limit = ((fmt.nframes + note_frames - 1) // note_frames) * note_frames
+    available = min(note_limit - fmt.nframes, (MAX_VOICE_BYTES - len(data)) // frame_bytes)
+    lead = min(fmt.framerate * 120 // 1000, available // 2)
+    tail = min(fmt.framerate * 200 // 1000, available - lead)
+    if lead <= 0 or tail <= 0:
+        return data
+
+    zero_frame = bytes([128 if fmt.sampwidth == 1 else 0]) * frame_bytes
+    output = io.BytesIO()
+    with wave.open(output, "wb") as padded:
+        padded.setparams(fmt)
+        padded.writeframes(zero_frame * lead + pcm + zero_frame * tail)
+    return output.getvalue()
+
+
 def validate_voice_bytes(data: bytes, *, normal: bool = False) -> str:
     """Check containers; Native owns decoding and duration checks for compressed audio."""
     if not data:
@@ -580,9 +609,12 @@ async def load_outgoing_voice(record) -> tuple[bytes, str]:
                 break
         except OSError:
             pass
-    return await _load_outgoing_media(
+    data, content_type = await _load_outgoing_media(
         source or record.file or record.url or record.path, kind="voice"
     )
+    if content_type == "audio/wav" and record.text:
+        data = await asyncio.to_thread(_pad_tts_wav, data)
+    return data, content_type
 
 
 async def _load_outgoing_media(source, *, kind: str) -> tuple[bytes, str]:

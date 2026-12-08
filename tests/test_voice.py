@@ -680,6 +680,27 @@ async def test_voice_url_uses_same_ssrf_protection(url):
         await module("native_client").load_outgoing_voice(Record(file=url))
 
 
+async def test_tts_wav_padding_preserves_all_speech_samples(tmp_path):
+    client = module("native_client")
+    pcm = b"\x01\x20" * 800 + b"\xff\xdf" * 800
+    raw = io.BytesIO()
+    with wave.open(raw, "wb") as audio:
+        audio.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
+        audio.writeframes(pcm)
+    streaming = bytearray(raw.getvalue())
+    streaming[4:8] = (0x7FFFFFBF).to_bytes(4, "little")
+    streaming[40:44] = (0x7FFFFF9B).to_bytes(4, "little")
+    path = tmp_path / "tts.wav"
+    path.write_bytes(streaming)
+    padded, mime = await client.load_outgoing_voice(Record.fromFileSystem(path, text="TTS"))
+    assert mime == "audio/wav"
+    with wave.open(io.BytesIO(padded), "rb") as audio:
+        assert audio.getnframes() == 1920 + 1600 + 3200
+        assert audio.readframes(audio.getnframes()) == bytes(3840) + pcm + bytes(6400)
+    original, _ = await client.load_outgoing_voice(Record.fromFileSystem(path))
+    assert original == streaming
+
+
 def test_pending_voice_part_receipts_survive_restart(tmp_path):
     Store = module("state").StateStore
     path = tmp_path / "state.sqlite3"
